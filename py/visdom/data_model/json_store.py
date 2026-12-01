@@ -625,6 +625,18 @@ class JSONStore(DataStore):
             return False
         return self._resolve_existing(eid) is not None
 
+    def env_bytes(self, eid):
+        """Return the size on disk of environment ``eid``, or 0 if it has no file."""
+        if self.env_path is None:
+            return 0
+        path = self._resolve_existing(eid)
+        if path is None:
+            return 0
+        try:
+            return os.path.getsize(path)
+        except OSError:
+            return 0
+
     def _layout_path(self):
         """Return the ``<env_path>/view/<LAYOUT_FILE>`` path for saved layouts."""
         return os.path.join(self.env_path, "view", LAYOUT_FILE)

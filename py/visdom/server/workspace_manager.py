@@ -61,6 +61,8 @@ class WorkspaceManager:
         self._cache = {}
         self._errors = {}
         self._full = {}
+        self._memory_limits = {}
+        self._memory_full = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(
             max_workers=RESOLVE_THREADS, thread_name_prefix="workspace-resolve"
@@ -147,8 +149,34 @@ class WorkspaceManager:
             )
 
     def storage_refusal(self, workspace_id):
+        """Why new data is refused in this workspace, or ``None`` while there is room.
+
+        Either the gateway says it is out of storage, or this instance found it
+        holding more in memory than its plan allows.
+        """
         with self._lock:
-            return self._full.get(workspace_id)
+            return self._full.get(workspace_id) or self._memory_full.get(
+                canonical_id(workspace_id)
+            )
+
+    def memory_limit(self, workspace_id):
+        """Bytes of memory the gateway says this workspace may hold, or ``None``."""
+        with self._lock:
+            return self._memory_limits.get(canonical_id(workspace_id))
+
+    def note_memory_refusal(self, workspace_id, refusal):
+        with self._lock:
+            if refusal:
+                self._memory_full[canonical_id(workspace_id)] = refusal
+            else:
+                self._memory_full.pop(canonical_id(workspace_id), None)
+
+    def _note_memory_limit(self, workspace_id, limit):
+        with self._lock:
+            if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
+                self._memory_limits[canonical_id(workspace_id)] = limit
+            else:
+                self._memory_limits.pop(canonical_id(workspace_id), None)
 
     def _note_storage(self, workspace_id, refusal):
         with self._lock:
@@ -181,6 +209,7 @@ class WorkspaceManager:
                 and _filled(data.get("role"))
             ):
                 self._note_storage(data["workspace_id"], data.get("storage_full"))
+                self._note_memory_limit(data["workspace_id"], data.get("memory_limit"))
                 return data["workspace_id"], data["role"]
             raise WorkspaceAuthError(502, "workspace resolve gave an unreadable answer")
 

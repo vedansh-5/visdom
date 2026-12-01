@@ -23,6 +23,7 @@ local visdom behaves exactly as before.
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import threading
@@ -38,6 +39,8 @@ from visdom.utils.shared_utils import ensure_dir_exists
 
 # How long a disk scan is reused before the directories are walked again.
 DISK_SCAN_TTL = 30.0
+MEMORY_PER_STORED_BYTE = 3
+RELEASE_AFTER_IDLE = 300.0
 
 # Configuration a workspace inherits from the server it runs inside. Only the
 # containers and the storage differ per workspace; how the server behaves does
@@ -81,6 +84,50 @@ def build_state(storage, eager=False, ensure_main=True):
     return state
 
 
+class TrackedEnvs(dict):
+    """A workspace's environments, noting when each was last reached for.
+
+    Every read and write a handler makes goes through ``state[eid]``,
+    ``state.get`` or an assignment, so recording the time there is enough to
+    tell an environment someone is using from one only taking up memory.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.touched = {}
+
+    def __getitem__(self, eid):
+        env = super().__getitem__(eid)
+        self.touched[eid] = time.monotonic()
+        return env
+
+    def get(self, eid, default=None):
+        if eid not in self:
+            return default
+        return self[eid]
+
+    def __setitem__(self, eid, env):
+        super().__setitem__(eid, env)
+        self.touched[eid] = time.monotonic()
+
+    def setdefault(self, eid, default=None):
+        if eid not in self:
+            self[eid] = default
+        return self[eid]
+
+    def __delitem__(self, eid):
+        super().__delitem__(eid)
+        self.touched.pop(eid, None)
+
+    def pop(self, eid, *default):
+        self.touched.pop(eid, None)
+        return super().pop(eid, *default)
+
+    def release(self, eid, cold):
+        """Put an unloaded copy in place without counting it as a use."""
+        super().__setitem__(eid, cold)
+
+
 class WorkspaceState(ServerState):
     """One workspace's state, and what an operator can ask about it.
 
@@ -102,6 +149,7 @@ class WorkspaceState(ServerState):
         self.broadcast_bytes = 0
         self.active_hour = None
         self.active_minutes_mask = 0
+        self.memory_held = 0
         if storage_executor is not None:
             # One worker per workspace would mean a thread per tenant held for
             # the life of the process, and the ordering the single worker exists
@@ -163,6 +211,45 @@ class WorkspaceState(ServerState):
             return None
         return super().flush_envs(eids)
 
+    def trim_memory(self, budget, now=None):
+        """Drop saved, idle environments until the rest fit in ``budget`` bytes.
+
+        A dropped environment stays on disk and is read back the next time
+        anyone opens or writes to it, so nothing is lost and nobody is refused.
+        Only environments with nothing waiting to be saved, and that nobody has
+        used for ``RELEASE_AFTER_IDLE`` seconds, are dropped, least recently
+        used first; the wait is long enough that no request still holds one.
+
+        Memory is estimated as ``MEMORY_PER_STORED_BYTE`` times the size of
+        each loaded environment's file, since parsed JSON takes two to three
+        times its size on disk. Returns the ids dropped.
+        """
+        envs = self.state
+        if not budget or self.env_path is None or not isinstance(envs, TrackedEnvs):
+            return []
+        now = time.monotonic() if now is None else now
+        sizes = {}
+        for eid, env in list(dict.items(envs)):
+            if isinstance(env, LazyEnvData) and not env.is_loaded:
+                continue
+            sizes[eid] = self.storage.env_bytes(eid) * MEMORY_PER_STORED_BYTE
+            envs.touched.setdefault(eid, now)
+        for eid in [eid for eid in envs.touched if eid not in envs]:
+            del envs.touched[eid]
+
+        held = sum(sizes.values())
+        released = []
+        for eid in sorted(sizes, key=lambda eid: envs.touched[eid]):
+            if held <= budget or now - envs.touched[eid] < RELEASE_AFTER_IDLE:
+                break
+            if not sizes[eid] or self.dirty_envs.get(eid) or eid in self.saving_envs:
+                continue
+            envs.release(eid, LazyEnvData(self.storage, eid))
+            held -= sizes[eid]
+            released.append(eid)
+        self.memory_held = held
+        return released
+
     def last_active_at(self):
         """When this workspace was last written to, as a unix timestamp.
 
@@ -202,11 +289,19 @@ class WorkspaceState(ServerState):
 
 
 class WorkspaceEnvManager:
-    def __init__(self, base_env_path, default_state, eager=False, live_queue=None):
+    def __init__(
+        self,
+        base_env_path,
+        default_state,
+        eager=False,
+        live_queue=None,
+        memory_budget=0,
+    ):
         self.base_env_path = base_env_path
         self.default_state = default_state
         self.eager = eager
         self.live_queue = live_queue
+        self.memory_budget = memory_budget
         self._states = {None: default_state}
         self._lock = threading.Lock()
         self._disk_lock = threading.Lock()
@@ -249,6 +344,38 @@ class WorkspaceEnvManager:
             return [
                 (wid, state) for wid, state in self._states.items() if wid is not None
             ]
+
+    def trim_memory(self):
+        """Hold every workspace to its memory budget; return what was dropped.
+
+        Each workspace's budget is the one the gateway sent for its plan, or
+        ``memory_budget`` when it sent none. A workspace still over its budget
+        once everything idle is dropped is refused new data until it is back
+        under, the way a full one is. A no-op without ``memory_budget``, so
+        plain visdom keeps everything it loads.
+        """
+        if not self.memory_budget:
+            return {}
+        manager = getattr(self.default_state, "workspace_manager", None)
+        released = {}
+        for workspace_id, state in self.workspace_spaces():
+            budget = (
+                manager and manager.memory_limit(workspace_id)
+            ) or self.memory_budget
+            dropped = state.trim_memory(budget)
+            if dropped:
+                released[workspace_id] = dropped
+                logging.info(
+                    "workspace %s over its memory budget: released %d environments",
+                    state.slug or workspace_id,
+                    len(dropped),
+                )
+            if manager is not None:
+                manager.note_memory_refusal(
+                    workspace_id,
+                    memory_refusal(budget) if state.memory_held > budget else None,
+                )
+        return released
 
     async def on_scan_thread(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(
@@ -436,7 +563,7 @@ class WorkspaceEnvManager:
         state = WorkspaceState(
             slug=slug,
             storage_executor=self.default_state.storage_executor,
-            state=build_state(storage, eager=self.eager),
+            state=self._envs(build_state(storage, eager=self.eager)),
             subs={},
             sources={},
             storage=storage,
@@ -450,6 +577,19 @@ class WorkspaceEnvManager:
         state.workspace_env_manager = self
         state.dirty_envs = Counter()
         return state
+
+    def _envs(self, state):
+        return TrackedEnvs(state) if self.memory_budget else state
+
+
+def memory_refusal(budget):
+    return (
+        "This workspace is using all {:,} MB of memory its plan allows, so new "
+        "plots are refused for now. Viewing still works; memory frees up as "
+        "environments go unused, or delete environments you no longer need.".format(
+            budget // (1024 * 1024)
+        )
+    )
 
 
 def canonical_id(workspace_id):
