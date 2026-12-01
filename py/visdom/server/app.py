@@ -151,6 +151,19 @@ def _combine_written(futures):
     return combined
 
 
+def workspace_memory_budget():
+    """Bytes of memory one workspace may hold, from ``VISDOM_WORKSPACE_MEMORY_MB``.
+
+    Unset, zero or unreadable means no budget, which is how plain visdom runs.
+    """
+    try:
+        megabytes = int(os.environ.get("VISDOM_WORKSPACE_MEMORY_MB", "0"))
+    except ValueError:
+        logging.warning("VISDOM_WORKSPACE_MEMORY_MB is not a whole number; ignored")
+        return 0
+    return max(megabytes, 0) * 1024 * 1024
+
+
 def _purge_all(storage, workspace_id, expired, stop=None):
     purged = []
     for item in expired:
@@ -241,6 +254,7 @@ class Application(tornado.web.Application):
             default_state=self.server_state,
             eager=self.eager_data_loading,
             live_queue=make_live_queue,
+            memory_budget=workspace_memory_budget(),
         )
         self.server_state.workspace_manager = self.workspace_manager
         self.server_state.workspace_env_manager = self.workspace_env_manager
@@ -414,10 +428,20 @@ class Application(tornado.web.Application):
         """
         if self.server_state.autosave is None and self.server_state.save_interval > 0:
             self.server_state.autosave = tornado.ioloop.PeriodicCallback(
-                self.flush_dirty, self.server_state.save_interval * 1000
+                self.autosave_tick, self.server_state.save_interval * 1000
             )
             self.server_state.autosave.start()
         return self.server_state.autosave
+
+    def autosave_tick(self):
+        """Save what changed, then hold each workspace to its memory budget.
+
+        Trimming after the save means an environment written this tick is
+        still marked as saving and is kept until a later one.
+        """
+        written = self.flush_dirty()
+        self.workspace_env_manager.trim_memory()
+        return written
 
     def start_ownership_monitor(self):
         """Begin checking whether this instance still owns the workspaces it holds
