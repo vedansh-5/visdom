@@ -31,3 +31,14 @@
 - [ ] My code follows the code style of this project.
 - [ ] My change requires a change to the documentation.
 - [ ] I have updated the documentation accordingly.
+
+## AI coding tool use
+
+Did you use an AI coding tool to prepare this PR? Select one.
+
+- [ ] Yes
+- [ ] No
+
+<!-- If yes, replace the placeholders below. List each tool and model used.
+     If the model is hidden, write "model not shown". If no, delete the last line. -->
+Coding agent: TOOL (MODEL AND VERSION)

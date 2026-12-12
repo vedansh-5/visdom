@@ -128,6 +128,10 @@ We welcome the use of AI tools to assist in writing, debugging, or understanding
 
 Blindly copy-pasting AI-generated code that you cannot explain or debug is not permitted. As the contributor, you are responsible for the correctness and maintenance of the code you submit.
 
+In the PR template, mark whether you used an AI coding tool to prepare the change.
+If you did, end the PR description with `Coding agent: TOOL (MODEL AND VERSION)`.
+List each tool with the model name and version it displayed.
+
 
 ## Pull Requests
 We actively welcome your pull requests.
