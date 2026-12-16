@@ -11,7 +11,7 @@ const path = require('path');
 const { test } = require('@playwright/test');
 const { screenshotContent } = require('../support/helpers');
 const {
-  allScreenshots,
+  baselineScreenshots,
   allCompareviews,
 } = require('../support/screenshots.config');
 const {
@@ -44,11 +44,11 @@ async function saveBaseline(page, name) {
 }
 
 test.describe('Take plot screenshots', () => {
-  for (const run of allScreenshots) {
+  for (const [run, reference] of baselineScreenshots) {
     test(`Screenshot for ${run}`, async ({ page }) => {
       test.setTimeout(screenshotTimeout);
 
-      await prepareDemoForScreenshot(page, run);
+      await prepareDemoForScreenshot(page, reference);
       await saveBaseline(page, run);
     });
   }

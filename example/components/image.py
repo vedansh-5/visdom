@@ -125,6 +125,25 @@ def image_history(viz, env, args):
     )
 
 
+def image_grid_reference(viz, env, args):
+    """Independent pixel reference for the Playwright grid comparison."""
+    tiles = np.random.rand(20, 3, 64, 64)
+    # Eight columns, two white pixels on every side, unused cells left white.
+    rows = []
+    for start in range(0, len(tiles), 8):
+        row = [
+            np.pad(tile, ((0, 0), (2, 2), (2, 2)), constant_values=1)
+            for tile in tiles[start : start + 8]
+        ]
+        row.extend(np.ones_like(row[0]) for _ in range(8 - len(row)))
+        rows.append(np.concatenate(row, axis=2))
+    viz.image(
+        np.concatenate(rows, axis=1),
+        opts=dict(title="Random images", caption="How random."),
+        env=env,
+    )
+
+
 # grid of images
 def image_grid(viz, env, args):
     viz.images(

@@ -26,6 +26,7 @@ from components.image import (
     image_save_jpeg,
     image_history,
     image_grid,
+    image_grid_reference,
     image_svg,
     image_slider_sync,
     image_compare_basic,

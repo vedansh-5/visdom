@@ -7,13 +7,15 @@
  *
  */
 
-const allScreenshots = [
+// A pair supplies an independent baseline demo for an intentional visual change.
+// The visual check always runs the first demo against the code under test.
+const baselineScreenshots = [
   'text_basic',
   'text_update',
   'image_basic',
   'image_save_jpeg',
   'image_history',
-  'image_grid',
+  ['image_grid', 'image_grid_reference'],
   'plot_line_basic',
   'plot_line_multiple',
   // 'plot_line_webgl', // disabled due to webgl
@@ -66,7 +68,9 @@ const allScreenshots = [
   'misc_arbitrary_visdom',
   'misc_getset_state',
   'properties_basic',
-];
+].map((demo) => (Array.isArray(demo) ? demo : [demo, demo]));
+
+const allScreenshots = baselineScreenshots.map(([run]) => run);
 
 const allCompareviews = [
   'plot_line_basic',
@@ -134,6 +138,7 @@ const compareScreenshotOptions = {
 };
 
 module.exports = {
+  baselineScreenshots,
   allScreenshots,
   allCompareviews,
   screenshotOptions,
