@@ -15,19 +15,25 @@ We actively welcome your pull requests.
 1. Fork the repo, create your branch from `dev`, and target `dev` when opening your pull request.
 2. If you've added code that should be tested, add tests.
 3. If you've changed APIs, update the documentation.
-4. If you change `js/`, commit the React-compiled version of `main.js`. For details, see "Contributing to the UI" below.
+4. For changes under `js/`, build and test locally. Leave the generated files in `py/visdom/static/` out of your commit.
 5. Add demos for new features. Ensure the demos work.
-6. Make sure your code lints.
-   - For JavaScript files, use `npm lint`
-   - For Python files, use `black py` (`pip install black==23.1`)
-   - To do that automatically before each `git commit`, enable pre-commit hooks: `pre-commit install`.
+6. Run the checks for the files you changed.
+   - Run `npm run lint` for JavaScript.
+   - For Python, use a Python 3.12 environment to match the lint job. Run
+     `python -m pip install black==23.1.0`, then `black --check --diff py`.
+     Run `black py` to apply formatting.
+   - To run the repository hooks before each commit, install `pre-commit` and run `pre-commit install`.
 7. If you haven't already, complete the Contributor License Agreement ("CLA").
 
 ## Contributing to the UI
 
-The UI is built with [React](https://facebook.github.io/react/). For testing, this means that `js/` needs to be compiled. This can be done with `yarn` or `npm`.
+Build the React frontend from the repository root with either Yarn or npm.
+Pull request CI builds `main.js` and `main.js.map` for the Playwright tests.
+The **Update Static JS Files** workflow commits those files only after a push
+that changes `js/` on `dev` or `master`.
 
-For Pull Requests, please let the GitHub Action "Update Static JS Files" compile the file to ensure a consistent build. The GitHub Action is triggered for changed JS files on any branch that you create.
+Before running Playwright, install the Python client and test dependencies with
+`python -m pip install -e . -r test-requirements.txt`.
 
 ### Building with yarn
 
@@ -72,7 +78,7 @@ can check for side effects of your changes.
 Install from source for development:
 
 ```bash
-pip uninstall visdom && pip install -e .
+python -m pip install -e .
 ```
 
 :::note

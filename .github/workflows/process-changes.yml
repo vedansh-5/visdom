@@ -25,14 +25,19 @@ jobs:
     name: "Python Linter Check"
     runs-on: ubuntu-latest
     steps:
+      # Black 23.1.0 uses ast.Str, which was removed in Python 3.14.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - uses: actions/checkout@v7.0.1
       - uses: psf/black@26.10.1
         with:
           src: "./py"
           version: 23.1.0
-      - name: Check for Linting Errors
-        if: failure()
-        run: echo "::warning title='Python Linter Check failed'::Please run \"pip install black; black py\" before committing code changes to python files."
+        id: black
+      - name: Show formatting instructions
+        if: failure() && steps.black.outcome == 'failure'
+        run: echo "::warning title=Python Linter Check failed::Use Python 3.12, install black==23.1.0 and run black py to format the Python files."
 
   install-and-build:
     name: "Install and Build"

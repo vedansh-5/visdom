@@ -53,10 +53,10 @@ features [here](https://plotly.com/python/).
 
 The visdom exposes easy access to the most common plotly features, but does not
 expose all of them. You are more than welcome to hack the client code producing
-the data structure (in `py/__init__.py`) to include the feature you want to use.
+the data structure (in `py/visdom/__init__.py`) to include the feature you want to use.
 All available options for each plot type are described in [the plotly manual](https://plotly.com/python/).
-You can even construct your own plot data structure from scratch, and [`_send`](https://github.com/fossasia/visdom/blob/dev/py/visdom/__init__.py#L854)
-it to the visdom server directly.
+You can also build a plot data structure and send it directly to the server
+with [`Visdom._send`](py/visdom/__init__.py).
 
 If you believe a feature is so generally useful that it should be exposed
 directly in the visdom client, please send us a pull request; we will happily
@@ -66,7 +66,7 @@ accept them!
 You can always install visdom from source. Clone the Github repo (and make your
 own code changes, if any). In the visdom source folder, run:
 ```
-pip uninstall visdom && pip install -e .
+python -m pip install -e .
 ```
 
 > **Note for local development**
@@ -136,29 +136,31 @@ We actively welcome your pull requests.
 2. If you've added code that should be tested, add tests. For Python, see [Python Tests](#python-tests) below.
 3. If you've changed APIs, update the documentation.
 4. Ensure the Lua and Python interfaces to Visdom are in sync.
-5. If you change `js/`, commit the React-compiled version of `main.js`. For details, please see `Contributing to the UI` below.
+5. For changes under `js/`, build and test locally. Leave the generated files in `py/visdom/static/` out of your commit.
 6. Add demos for new features. Ensure the demos work.
-7. Make sure your code lints.
-    - For JavaScript-Files, use `npm lint`
-    - For Python-Files, use `black py` (`pip install black==23.1`)
-    - To do that automatically before each `git commit`, enable pre-commit hooks: `pre-commit install`.
+7. Run the checks for the files you changed.
+   - Run `npm run lint` for JavaScript.
+   - For Python, use a Python 3.12 environment to match the lint job. Run
+     `python -m pip install black==23.1.0`, then `black --check --diff py`.
+     Run `black py` to apply formatting.
+   - To run the repository hooks before each commit, install `pre-commit` and run `pre-commit install`.
 8. If you haven't already, complete the Contributor License Agreement ("CLA").
 
 
 ## Python Tests
-The Python test suite uses [pytest](https://docs.pytest.org/) and lives under `py/tests/`. It is
-hermetic: no visdom server has to be running, and no test touches the network. Visdom itself
-requires Python 3.12 or newer, so run the tests on 3.12+.
+The [pytest](https://docs.pytest.org/) suite lives under `py/tests/` and requires
+Python 3.12 or newer. Integration tests can start a local HTTP server on a
+temporary port. You can run the CI suites without starting Visdom yourself.
 
 #### Running the tests
 ```bash
 pip install -e .                       # install visdom
 pip install -r test-requirements.txt   # pytest and the test dependencies
 pytest                                 # the whole suite
-pytest -m "not server"                 # what CI runs
+pytest -m unit                         # fast CI check
+pytest -m "not server"                 # suite split across CI workers
 ```
-Discovery is configured in `pyproject.toml`, so `pytest` finds the suite from anywhere in the
-repository and you do not need to pass a path.
+Run these commands from the repository root so pytest uses the test paths in `pyproject.toml`.
 
 While working on a change, narrow the run down:
 ```bash
@@ -181,7 +183,9 @@ py/tests/
   unit/          pure logic: no Application, no I/O beyond tmp_path
   integration/   in-process Application, real HTTP, or handler dispatch
 ```
-- Put the file in `unit/` or `integration/`, depending on what it needs.
+- Put the file in `unit/` or `integration/`, depending on what it needs. Set
+  `pytestmark = pytest.mark.unit` or `pytestmark = pytest.mark.integration` at
+  module level so the matching test selection includes it.
 - Name the file after what it covers — `unit/window_builder.py`, not `unit/test_window_builder.py`.
   The directory already says these are tests. Test **functions** still need the `test_` prefix, or
   pytest will not run them.
@@ -196,20 +200,15 @@ py/tests/
 `.agents/context/testing.md` has the longer version, including a reference for every shared fixture.
 
 ## Contributing to the UI
-The UI is built with [React](https://facebook.github.io/react/). For testing,
-this means that `js/` needs to be compiled. This can be done with `yarn` or
-`npm`. To clarify an inconsistency, Panes in the UI are the containers for the
-'windows' referred to by the Python and Lua APIs.
-For the Pull-Request, please let the Github-Action "Update Static JS Files" compile
-the file to ensure a consistent build. The Github-Action is triggered for
-changed JS files on any branch that you create. It automatically builds and
-then commits the resulting `main.js` and `main.js.map` files to the respective
-branch.
+Build the React frontend from the repository root with either Yarn or npm.
+Pull request CI builds `main.js` and `main.js.map` for the Playwright tests.
+The **Update Static JS Files** workflow commits those files only after a push
+that changes `js/` on `dev` or `master`.
 
 #### Python Demo Requirements
-The demo file and the UI tests use some required python-packages. Make sure you have installed these first:
+Install the client and the demo dependencies in the Python environment you use for Playwright.
 ```bash
-pip install -r test-requirements.txt
+python -m pip install -e . -r test-requirements.txt
 ```
 
 #### yarn

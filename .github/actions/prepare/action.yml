@@ -2,7 +2,7 @@ name: 'Prepare Test Dependencies'
 description: 'Installs Dependencies & Caches Them'
 inputs:
   usebasebranch:
-    description: 'use true for pr version, use false for base version'
+    description: 'Check out the base branch when true. Otherwise keep the current checkout.'
     required: true
     default: false
   loadprbuild:

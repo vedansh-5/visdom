@@ -14,10 +14,10 @@ Version `0.3.1` · Python >= 3.12 · Apache 2.0
 
 ## Code Style
 
-- Format Python: `black py` (v23.1.0, CI-enforced)
+- Format Python with `black py` (CI uses Black 23.1.0 on Python 3.12).
 - Lint JS: `npm run lint`
-- Format JS/CSS/JSON: Prettier (v2.6.2)
-- Add Apache License headers to all new files (see `context/backend.md`)
+- Format JS/CSS/JSON with the Prettier hook pinned in `.pre-commit-config.yaml`.
+- Add Apache License headers to all new files (see `.agents/context/backend.md`)
 
 ## Do Not
 
@@ -38,9 +38,9 @@ Version `0.3.1` · Python >= 3.12 · Apache 2.0
 
 ## Testing
 
-- Python unit tests: `pytest -m "not server"` (config in `pyproject.toml`, suite in `py/tests/`)
+- Python suite without an external server: `pytest -m "not server"` (config in `pyproject.toml`, suite in `py/tests/`)
 - Fast loop: `pytest -m unit` — CI runs this as a gate, so mark every new file with a module-level
-  `pytestmark`; see `context/testing.md` for which marker and where the file goes
+  `pytestmark`; see `.agents/context/testing.md` for which marker and where the file goes
 - Install browser once: `npx playwright install chromium`
 - Run E2E tests: `npm test` and `npm run test:polling`
 - Visual tests: `npm run test:init` then `npm run test:visual`
@@ -50,7 +50,7 @@ Version `0.3.1` · Python >= 3.12 · Apache 2.0
 
 - Branch from `dev` and open PRs against `dev`. Add `pytest` tests in `py/tests/` for Python code and Playwright tests for frontend behavior
 - New test file: put it in `py/tests/unit/` or `py/tests/integration/`, and give it the matching
-  `pytestmark` — CI runs `-m unit` as a gate, so an unmarked file is in neither job
+  `pytestmark` so the corresponding marker selects it. The fast CI job runs only `-m unit`.
 - Update `README` for API changes, `__init__.pyi` for interface changes
 - Run linters, do not commit `py/visdom/static/`
 
@@ -62,5 +62,5 @@ Version `0.3.1` · Python >= 3.12 · Apache 2.0
 
 ## Context & Skills
 
-- `context/` — architecture, backend, frontend, testing
-- `skills/` — adding-pane, websocket-flow, playwright-testing, release-process
+- `.agents/context/` — architecture, backend, frontend, testing
+- `.agents/skills/` — adding-pane, websocket-flow, playwright-testing, release-process
