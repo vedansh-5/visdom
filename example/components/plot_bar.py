@@ -33,6 +33,14 @@ def plot_bar_nonstacked(viz, env, args):
     )
 
 
+def plot_bar_histogram_reference(viz, env, args):
+    """Render the expected chart without calling the histogram under test."""
+    counts, edges = np.histogram(np.random.rand(10000), bins=20)
+    centers = (edges[1:] + edges[:-1]) / 2
+    title = args[0] if args else None
+    viz.bar(X=counts, Y=centers, opts=dict(title=title), env=env)
+
+
 # histogram
 def plot_bar_histogram(viz, env, args):
     title = args[0] if len(args) > 0 else None

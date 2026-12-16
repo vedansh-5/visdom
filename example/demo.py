@@ -47,6 +47,7 @@ from components.plot_bar import (
     plot_bar_stacked,
     plot_bar_nonstacked,
     plot_bar_histogram,
+    plot_bar_histogram_reference,
     plot_bar_histogram2d,
     plot_bar_piechart,
 )
