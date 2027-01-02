@@ -87,8 +87,12 @@ setup(
         **plot_extras,
         "full": [dep for deps in plot_extras.values() for dep in deps],
         "notebook": ["ipython"],
+        "mcp": ["mcp>=1.22,<2"],
     },
     entry_points={
-        "console_scripts": ["visdom=visdom.server.run_server:download_scripts_and_run"]
+        "console_scripts": [
+            "visdom=visdom.server.run_server:download_scripts_and_run",
+            "visdom-mcp=visdom.mcp.server:main",
+        ]
     },
 )
